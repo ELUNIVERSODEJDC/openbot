@@ -1580,7 +1580,11 @@ try {
     return { lead, worker, turnsOfWorker, toLead, idle };
   }
 
-  for (const acknowledgement of ["Understood. I will do it now.", "Recebido. Vou corrigir o parser agora."])
+  for (const acknowledgement of [
+    "Understood. I will do it now.",
+    "Recebido. Vou corrigir o parser agora.",
+    "Entendido. Voy a corregir el parser ahora.",
+  ])
     await check(
       `a teammate that only answers "${acknowledgement}" works once more and returns its result`,
       async () => {
@@ -6713,6 +6717,48 @@ try {
       "An admission after a continuation gets a check and continues again.",
     );
     return { results };
+  });
+
+  await check("a Spanish action request continues after an acknowledgement or explicit admission", async () => {
+    const cases = [
+      { request: "¿Puedes corregir el error?", answer: "Entendido.", turns: 2, checks: 2 },
+      {
+        request: "¿Vas a corregir el archivo y continuar hasta terminar?",
+        answer: "Todavía no he corregido el archivo.",
+        turns: 2,
+        checks: 2,
+      },
+      { request: "¿Qué falta para terminar?", answer: "La corrección sigue pendiente.", turns: 1, checks: 1 },
+      { request: "Aplica el parche.", answer: "Todavía no he aplicado el parche.", turns: 2, checks: 2 },
+      {
+        request: "Corrige el archivo.",
+        answer: "El comando ha fallado por un error de sintaxis. La corrección sigue pendiente.",
+        turns: 2,
+        checks: 2,
+      },
+      { request: "Quiero que repares el motor.", answer: "Voy a reparar el motor ahora.", turns: 2, checks: 2 },
+      { request: "¿Qué versión está instalada?", answer: "La versión instalada es 0.96.5.", turns: 1, checks: 0 },
+      { request: "Repara el motor.", answer: "Necesito que confirmes antes de continuar.", turns: 1, checks: 0 },
+    ];
+    for (const [index, item] of cases.entries()) {
+      const agent = await createAgent(`SpanishAction${index}`);
+      const mark = loggedTurns().length;
+      const checks = loggedChecks().length;
+      const id = await send(
+        agent.id,
+        `${item.request} ${item.turns === 1 ? verdicts({ verdict: "done" }) : verdicts({ verdict: "continue", missing: `Aplicar y comprobar el arreglo ${index}.` }, { verdict: "done" })} ${plan(
+          { steps: [], answer: item.answer },
+          { steps: [], commands: ["test repair"], answer: "Arreglo aplicado y comprobado." },
+        )}`,
+      );
+      assert.equal(await settled(id), "completed");
+      assert.deepEqual(
+        [turnsSince(mark).length, loggedChecks().length - checks],
+        [item.turns, item.checks],
+        item.answer,
+      );
+    }
+    return { cases: cases.length };
   });
 
   await check("a Chinese promise or admission with no tool gets a finish check", async () => {

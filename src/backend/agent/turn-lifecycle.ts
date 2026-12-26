@@ -219,6 +219,7 @@ import type { RoutineReport } from "./routine-report-retries";
 import { outcomeOfAction, outcomeOfTool, type RoutineRunOutcome, strongerOutcome } from "./routine-run-outcome";
 import { type SkillLoad, skillLoads, skillLoadTokens } from "./skill-loads";
 import { SoundFiles } from "./sound-files";
+import { spanishRequestsAction } from "./spanish-continuation";
 import { StoppedPrograms } from "./stopped-programs";
 import {
   codexSubagentStatus,
@@ -6089,6 +6090,11 @@ export class TurnLifecycle {
         deliveries.length > 0 &&
         deliveries.every(({ delivery }) => delivery.sender.kind === "user") &&
         usedToolsInRecentRequests(snapshot.messages);
+      const acknowledgesAction =
+        checkedAnswer !== undefined &&
+        !waitsForUser(checkedAnswer) &&
+        onlyAcknowledgesRequest(checkedAnswer) &&
+        deliveries.some(({ delivery }) => delivery.sender.kind === "user" && spanishRequestsAction(delivery.text));
       const finishCheck: FinishCheckMode =
         checkedAnswer === undefined ||
         this.#hooks.checkFinish === undefined ||
@@ -6096,6 +6102,7 @@ export class TurnLifecycle {
         (toolSteps.length === 0 &&
           instructionsChange === null &&
           !leavesWorkUndone(checkedAnswer) &&
+          !acknowledgesAction &&
           !awaitsEarlierRequest &&
           origin === null &&
           !continuesRecentWork)

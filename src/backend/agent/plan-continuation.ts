@@ -15,6 +15,13 @@ import {
   providerExitContinuationPrompt,
   routineRunContinuationPrompt,
 } from "./delivery-content";
+import {
+  spanishAcknowledgement,
+  spanishAcknowledgesOnly,
+  spanishLeavesWorkUndone,
+  spanishRequestsAction,
+  spanishWaitsForUser,
+} from "./spanish-continuation";
 
 const CONTINUATION_LIMIT = 30;
 
@@ -160,7 +167,7 @@ function asksToContinue(answer: string | undefined): boolean {
 
 export function waitsForUser(answer: string | undefined): boolean {
   const line = lastLine(answer);
-  return (/[?？]/.test(line) && !ASKS_TO_CONTINUE.test(line)) || WAITS_FOR_USER.test(line);
+  return (/[?？]/.test(line) && !ASKS_TO_CONTINUE.test(line)) || WAITS_FOR_USER.test(line) || spanishWaitsForUser(line);
 }
 
 const FUTURE_CHECK_IN =
@@ -305,21 +312,26 @@ const REPORTS_BACK =
   /\s+(?:and|e)\s+(?:(?:i['’]ll|i will|will|(?:eu\s+)?vou)\s+)?(?:report back|get back to you|te aviso|te avisar|retorno|retornar)(?:\s+(?:soon|when (?:it is|it['’]s|i['’]m|i am) done|quando terminar))?$/iu;
 
 export function onlyAcknowledgesRequest(answer: string): boolean {
+  if (spanishWaitsForUser(answer)) return false;
   if (answer.trim().length > NEXT_STEP_ANSWER_MAX || /[?？]/u.test(answer)) return false;
   const clauses = answerClauses(answer).map((clause) => clause.replace(REPORTS_BACK, ""));
   const accepts = (clause: string) =>
     ACCEPTS_REQUEST.test(clause) ||
     WORKS_ON_REQUEST.test(clause) ||
     PROMISES_REQUEST.test(clause) ||
+    spanishAcknowledgesOnly(clause) ||
     announcesStep(clause);
   return (
     clauses.some(accepts) &&
-    clauses.every((clause) => ACKNOWLEDGES.test(clause) || onlyRestatesRequest(clause) || accepts(clause))
+    clauses.every(
+      (clause) =>
+        ACKNOWLEDGES.test(clause) || spanishAcknowledgement(clause) || onlyRestatesRequest(clause) || accepts(clause),
+    )
   );
 }
 
 export function asksOnlyForAnswer(request: string): boolean {
-  return /[?？]\s*$/u.test(request) && !ASKS_FOR_WORK.test(request);
+  return /[?？]\s*$/u.test(request) && !ASKS_FOR_WORK.test(request) && !spanishRequestsAction(request);
 }
 
 const PROMISES_WORK =
@@ -414,6 +426,7 @@ export function leavesWorkUndone(answer: string | undefined): boolean {
   if (waitsForUser(answer)) return false;
   const { earlier, closing, asksBeforeList } = closingParts(plain);
   if (asksBeforeList) return false;
+  if (spanishLeavesWorkUndone(plain)) return true;
   const sentences = [...earlier, ...closing];
   if (
     !JAPANESE_KANA.test(plain) &&
